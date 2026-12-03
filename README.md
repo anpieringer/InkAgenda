@@ -11,7 +11,7 @@ Pantalla Jetpack Compose + Material 3, datos simulados, filtros por estado y pri
 3. Instalar o comprobar Android SDK Platform 35 y aceptar la sincronización Gradle.
 4. Seleccionar un emulador API 24 o superior (hay Pixel_API34 configurado en este equipo) y ejecutar app.
 5. Verificar la lista inicial, filtrar Pendientes y activar Solo prioridad alta: debe aparecer solo Pulir el dragón oriental. Listos + Solo prioridad alta debe mostrar el estado vacío.
-6. Ejecutar ./gradlew testDebugUnitTest assembleDebug con JAVA_HOME apuntando al JDK 17.
+6. Ejecutar sh gradlew testDebugUnitTest assembleDebug con JAVA_HOME apuntando al JDK 17.
 
 La ruta del SDK se configura localmente; local.properties no se incluye en la entrega.
 
@@ -38,4 +38,10 @@ https://github.com/anpieringer/InkAgenda
 ## Evidencias pendientes
 
 - Captura de la estructura en Android Studio: su control gráfico agotó el tiempo de espera.
-- Completar el PDF con las evidencias y el enlace del repositorio.
+- Incorporar la captura de Android Studio al PDF de avance ya preparado.
+
+## Verificación del repositorio publicado
+
+Se clonó https://github.com/anpieringer/InkAgenda y se ejecutó `sh gradlew testDebugUnitTest assembleDebug` con JDK 17 y el SDK local. Resultado: BUILD SUCCESSFUL; 10 pruebas correctas. El código coincide con el original salvo saltos de línea finales en dos XML. Se comprobaron en el emulador los filtros Pendientes + prioridad alta (un elemento) y Listos + prioridad alta (estado vacío).
+
+En macOS/Linux se puede usar `sh gradlew`, o dar permiso de ejecución con `chmod +x gradlew`.
