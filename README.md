@@ -1,47 +1,69 @@
-# InkAgenda - Programación Mobile, Actividad 1
+# InkAgenda — Programación Mobile, Actividad 2
 
-Estudiante: Angelo Pieringer. App Android de recordatorios para un estudio de tatuajes.
+Estudiante: Angelo Pieringer. App Android de recordatorios para un estudio de tatuajes. Proyecto independiente de PowerDrive.
 
-## Alcance
-Pantalla Jetpack Compose + Material 3, datos simulados, filtros por estado y prioridad, categorías únicas y colores por categoría. No implementa todavía formularios, navegación, base de datos, nube, notificaciones ni geolocalización. Los campos opcionales de ubicación y aviso solo modelan futuras funciones. Los filtros se conservan ante recreación de actividad mediante rememberSaveable.
+Repositorio: https://github.com/anpieringer/InkAgenda
 
-## Abrir y ejecutar
-1. Extraer el ZIP y abrir la carpeta InkAgenda desde Android Studio > Open.
-2. En Settings > Build, Execution, Deployment > Build Tools > Gradle, seleccionar JDK 17. Hay un OpenJDK 17 instalado en este Mac. No usar el JBR 25 de Android Studio con Gradle 8.9.
-3. Instalar o comprobar Android SDK Platform 35 y aceptar la sincronización Gradle.
-4. Seleccionar un emulador API 24 o superior (hay Pixel_API34 configurado en este equipo) y ejecutar app.
-5. Verificar la lista inicial, filtrar Pendientes y activar Solo prioridad alta: debe aparecer solo Pulir el dragón oriental. Listos + Solo prioridad alta debe mostrar el estado vacío.
-6. Ejecutar sh gradlew testDebugUnitTest assembleDebug con JAVA_HOME apuntando al JDK 17.
+La Actividad 1 se conserva en el historial, por ejemplo en el commit `d8b3075`. Esta segunda versión mantiene su modelo y validaciones, y agrega listado, creación validada, detalle por identificador, repositorio en memoria y arquitectura de presentación.
 
-La ruta del SDK se configura localmente; local.properties no se incluye en la entrega.
+## Ejecutar
+
+1. Abrir esta carpeta en Android Studio.
+2. Seleccionar JDK 17 para Gradle y disponer de SDK Platform 35.
+3. Seleccionar un emulador/dispositivo API 24 o superior y ejecutar `app`.
+4. Para compilar y probar desde macOS/Linux: `sh gradlew testDebugUnitTest assembleDebug` con JAVA_HOME apuntando al JDK 17 y ANDROID_HOME al SDK local. Alternativamente ejecutar `chmod +x gradlew` antes de usar `./gradlew`.
+
+No se versionan local.properties, cachés, archivos del IDE ni claves de firma. El APK debug es una versión instalable de desarrollo.
+
+## Organización
+
+- `MainActivity.kt`: entrada Android.
+- `InkAgendaApplication.kt`: una instancia del repositorio por proceso, inyectada por interfaz.
+- `model/Recordatorio.kt`: modelo original inmutable y validaciones.
+- `data/DatosSimulados.kt`: List, Set y Map de la Actividad 1.
+- `data/RecordatorioRepository.kt`: interfaz suspend obtenerTodos/obtenerPorId/guardar e implementación en memoria con Mutex, copias defensivas y latencia simulada sin bloqueo.
+- `ui/Presentacion.kt`: ListadoViewModel, CreacionViewModel y DetalleViewModel, UiState tipados, eventos, validación y factoría.
+- `ui/InkAgenda.kt`: NavHost, tres pantallas y componentes controlados reutilizables con modifier y lambdas.
+- `app/src/test/.../RecordatorioTest.kt`: 10 pruebas originales.
+- `app/src/test/.../Actividad2Test.kt`: 11 pruebas nuevas para validación, estados, repositorio, guardado, cancelación y detalle.
+
+Cada ViewModel recibe RecordatorioRepository, conserva MutableStateFlow privado y expone StateFlow de solo lectura. Actualiza mediante update y usa viewModelScope para operaciones suspend. Las pantallas observan con collectAsStateWithLifecycle. Los estados excluyentes usan sealed interface y when exhaustivo. El estado visual local de apertura de diálogos permanece en Compose.
+
+## Rutas
+
+| Ruta | Argumento | Función |
+| --- | --- | --- |
+| listado | ninguno | destino inicial |
+| crear | ninguno | formulario |
+| detalle/{id} | id: String | consulta al repositorio por identificador |
+
+Solo se transporta el id, codificado con Uri.encode. Guardar, cancelar y volver usan popBackStack. Tras guardar se recarga el listado sin navegar a otra copia. Los componentes reutilizables reciben acciones, nunca NavController.
+
+## Formulario
+
+Título recortado de 4 a 80 caracteres, descripción de hasta 200, categoría dentro de las opciones y prioridad obligatoria. Los errores se comunican por texto, isError y semántica de error; no solo por color. Guardar permanece deshabilitado si es inválido, durante el envío y después del éxito. Los campos se bloquean durante el envío; cancelar sigue disponible y al eliminar el ViewModel se cancela la operación pendiente. Se conserva el borrador ante un error y durante cambios de configuración; no se promete restauración tras muerte del proceso.
+
+## Cómo comprobar los estados
+
+- Listado > Pruebas > Con datos / Carga sostenida / Vacío / Error.
+- Carga sostenida permanece hasta elegir otro escenario; la barra y el botón Crear siguen respondiendo.
+- Vacío ofrece crear el primer recordatorio. La simulación no borra el repositorio.
+- Error ofrece Reintentar, que vuelve a consultar el repositorio real.
+- En creación > Pruebas, activar Simular error al guardar y completar el formulario. Se conserva lo escrito tras el fallo. Desactivar el interruptor y guardar para comprobar el éxito.
+- Los recordatorios solo viven en memoria durante el proceso. Todavía no hay base de datos, nube, avisos activos ni geolocalización.
 
 ## Versiones
-AGP 8.7.3; Gradle 8.9; Kotlin y plugin Compose 2.0.21; Compose UI 1.7.5; Material 3 1.3.1; Activity Compose 1.9.3. compileSdk/targetSdk 35; minSdk 24; bytecode Java/Kotlin 17.
 
-## Estructura
-- app/src/main/java/cl/inkagenda/MainActivity.kt: punto de entrada Android.
-- model/Recordatorio.kt: data classes inmutables, prioridades, estados y validaciones.
-- data/DatosSimulados.kt: List de cinco tareas, Set de cuatro categorías y Map de etiquetas/colores.
-- ui/InkAgenda.kt: pantalla, filtros y tarjetas Material 3.
-- app/src/test/java/cl/inkagenda/RecordatorioTest.kt: diez pruebas unitarias.
+versionCode 2, versionName 2.0; AGP 8.7.3; Gradle 8.9; Kotlin/Compose plugin 2.0.21; Compose UI 1.7.5; Material 3 1.3.1; Activity Compose 1.9.3; Navigation Compose 2.8.4; Lifecycle 2.8.7; Coroutines 1.9.0. compileSdk/targetSdk 35, minSdk 24, Java/Kotlin 17.
 
-## Verificación real — 3 de diciembre de 2026
+## Verificación y evidencia
 
-`./gradlew testDebugUnitTest assembleDebug` terminó con BUILD SUCCESSFUL usando JDK 17. Las 10 pruebas JUnit pasaron, sin errores ni omisiones. Se generó app-debug.apk, se instaló mediante ADB en Pixel_API34 y MainActivity inició con Status: ok. Se capturó la pantalla inicial real.
+Compilación testDebugUnitTest + assembleDebug correcta. 21 pruebas: cero fallos y errores. Instalación y ejecución verificadas en Pixel_API34 (Android 14/API 34). Evidencias reales de listado, formulario, detalle, vacío, error con reintento y guardado con fallo/reintento.
 
-Durante el arranque inicial del emulador apareció un aviso de System UI sin respuesta. Se seleccionó Esperar y se verificó nuevamente la pantalla, que se mostró correctamente. Logcat no registró errores AndroidRuntime en esa comprobación.
+Pendiente: captura de la estructura general en Android Studio. El control gráfico de esa ventana agota el tiempo de espera. El informe se mantiene como avance hasta incorporar esa captura auténtica.
 
-## Repositorio
+## Referencias técnicas
 
-https://github.com/anpieringer/InkAgenda
-
-## Evidencias pendientes
-
-- Captura de la estructura en Android Studio: su control gráfico agotó el tiempo de espera.
-- Incorporar la captura de Android Studio al PDF de avance ya preparado.
-
-## Verificación del repositorio publicado
-
-Se clonó https://github.com/anpieringer/InkAgenda y se ejecutó `sh gradlew testDebugUnitTest assembleDebug` con JDK 17 y el SDK local. Resultado: BUILD SUCCESSFUL; 10 pruebas correctas. El código coincide con el original salvo saltos de línea finales en dos XML. Se comprobaron en el emulador los filtros Pendientes + prioridad alta (un elemento) y Listos + prioridad alta (estado vacío).
-
-En macOS/Linux se puede usar `sh gradlew`, o dar permiso de ejecución con `chmod +x gradlew`.
+- https://developer.android.com/topic/libraries/architecture/coroutines
+- https://developer.android.com/develop/ui/compose/state-hoisting
+- https://developer.android.com/develop/ui/compose/navigation
