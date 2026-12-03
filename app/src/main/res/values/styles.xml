@@ -1,0 +1,1 @@
+<resources><style name="Theme.InkAgenda" parent="android:style/Theme.Material.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:windowLightStatusBar">false</item><item name="android:statusBarColor">#13151A</item><item name="android:navigationBarColor">#13151A</item></style></resources>
