@@ -151,7 +151,7 @@ fun EstadoPanel(titulo: String, mensaje: String, modifier: Modifier = Modifier, 
         .semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (cargando) { CircularProgressIndicator(Modifier.semantics { contentDescription = "Cargando recordatorios" }); Spacer(Modifier.height(24.dp)) }
-        Text(titulo, style = MaterialTheme.typography.headlineSmall, color = if (esError) MaterialTheme.colorScheme.error else Acento)
+        Text(titulo, style = MaterialTheme.typography.headlineSmall, color = if (esError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(12.dp)); Text(mensaje, style = MaterialTheme.typography.bodyLarge)
         if (accion != null) { Spacer(Modifier.height(24.dp)); Button(onClick = onAccion) { Text(accion) } }
     }
