@@ -30,7 +30,10 @@ data class Recordatorio(
     val notas: String? = null,
     val hora: String? = null,
     val ubicacion: Ubicacion? = null,
-    val avisoMinutosAntes: Int? = null
+    val avisoMinutosAntes: Int? = null,
+    val fecha: Long = System.currentTimeMillis(),
+    val sincronizacion: String = "Pendiente",
+    val errorSincronizacion: String? = null
 ) {
     init {
         require(id.isNotBlank()) { "El identificador es obligatorio" }
