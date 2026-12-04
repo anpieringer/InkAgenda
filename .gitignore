@@ -4,3 +4,9 @@
 local.properties
 **/build/
 *.iml
+
+local.config.properties
+server/*.sqlite3*
+server/__pycache__/
+
+.localdata/

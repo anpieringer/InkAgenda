@@ -1,69 +1,125 @@
-# InkAgenda — Programación Mobile, Actividad 2
+# InkAgenda 3.0 — Programación Mobile, Actividad 3
 
-Estudiante: Angelo Pieringer. App Android de recordatorios para un estudio de tatuajes. Proyecto independiente de PowerDrive.
+Angelo Pieringer. Recordatorios para tatuadores. Mismo proyecto y repositorio, independiente de PowerDrive.
 
-Repositorio: https://github.com/anpieringer/InkAgenda
+https://github.com/anpieringer/InkAgenda
 
-La Actividad 1 se conserva en el historial, por ejemplo en el commit `d8b3075`. Esta segunda versión mantiene su modelo y validaciones, y agrega listado, creación validada, detalle por identificador, repositorio en memoria y arquitectura de presentación.
+## Ejecutar la app
 
-## Ejecutar
+1. Abrir esta carpeta en Android Studio. Usar JDK 17 para Gradle, SDK Platform 35 y un emulador API 24 o superior.
+2. Opcionalmente copiar `local.config.example.properties` a `local.config.properties` para configurar BASE_URL. La URL debe terminar en `/`. No contiene credenciales.
+3. En el Mac/host, iniciar el servicio simulado: `python3 server/demo_server.py`. Python 3 y biblioteca estándar son suficientes; no requiere paquetes adicionales.
+4. Ejecutar `app` desde Android Studio. El emulador accede al servicio del host mediante `http://10.0.2.2:8765/`.
+5. También funciona sin iniciar el servicio: los registros quedan guardados en Room y pendientes de sincronizar.
 
-1. Abrir esta carpeta en Android Studio.
-2. Seleccionar JDK 17 para Gradle y disponer de SDK Platform 35.
-3. Seleccionar un emulador/dispositivo API 24 o superior y ejecutar `app`.
-4. Para compilar y probar desde macOS/Linux: `sh gradlew testDebugUnitTest assembleDebug` con JAVA_HOME apuntando al JDK 17 y ANDROID_HOME al SDK local. Alternativamente ejecutar `chmod +x gradlew` antes de usar `./gradlew`.
+Desde terminal macOS/Linux:
 
-No se versionan local.properties, cachés, archivos del IDE ni claves de firma. El APK debug es una versión instalable de desarrollo.
+```sh
+JAVA_HOME=/ruta/al/jdk17 ANDROID_HOME=/ruta/al/sdk sh gradlew testDebugUnitTest assembleDebug
+JAVA_HOME=/ruta/al/jdk17 ANDROID_HOME=/ruta/al/sdk sh gradlew connectedDebugAndroidTest
+python3 server/test_server.py
+```
 
-## Organización
+El APK debug está en `app/build/outputs/apk/debug/app-debug.apk`. Si usas `./gradlew`, ejecuta primero `chmod +x gradlew`. No se incluyen cachés, local.properties, configuración local ni datos de prueba privados en el ZIP.
 
-- `MainActivity.kt`: entrada Android.
-- `InkAgendaApplication.kt`: una instancia del repositorio por proceso, inyectada por interfaz.
-- `model/Recordatorio.kt`: modelo original inmutable y validaciones.
-- `data/DatosSimulados.kt`: List, Set y Map de la Actividad 1.
-- `data/RecordatorioRepository.kt`: interfaz suspend obtenerTodos/obtenerPorId/guardar e implementación en memoria con Mutex, copias defensivas y latencia simulada sin bloqueo.
-- `ui/Presentacion.kt`: ListadoViewModel, CreacionViewModel y DetalleViewModel, UiState tipados, eventos, validación y factoría.
-- `ui/InkAgenda.kt`: NavHost, tres pantallas y componentes controlados reutilizables con modifier y lambdas.
-- `app/src/test/.../RecordatorioTest.kt`: 10 pruebas originales.
-- `app/src/test/.../Actividad2Test.kt`: 11 pruebas nuevas para validación, estados, repositorio, guardado, cancelación y detalle.
+## Evolución
 
-Cada ViewModel recibe RecordatorioRepository, conserva MutableStateFlow privado y expone StateFlow de solo lectura. Actualiza mediante update y usa viewModelScope para operaciones suspend. Las pantallas observan con collectAsStateWithLifecycle. Los estados excluyentes usan sealed interface y when exhaustivo. El estado visual local de apertura de diálogos permanece en Compose.
+La Actividad 1 conserva el modelo y las validaciones. La Actividad 2 añadió listado, formulario, detalle y ViewModel/UiState/StateFlow. La Actividad 3 incorpora Room, DataStore, edición, eliminación, Retrofit/OkHttp, sincronización y WorkManager. La implementación en memoria se conserva solo para las pruebas de regresión; la aplicación utiliza RepositorioLocalFirst.
 
-## Rutas
+No había almacenamiento permanente en la versión 2, por lo que sus registros temporales no pueden recuperarse después de finalizar aquel proceso. La base Room comienza vacía o incorpora los datos válidos del servicio simulado. Desde la versión 3 los registros sí persisten entre sesiones.
 
-| Ruta | Argumento | Función |
+## Organización de datos
+
+- `model/Recordatorio.kt`, `model/Preferencias.kt`: modelos propios, fecha y estado de sincronización.
+- `data/PreferenciasStore.kt`: única instancia de Preferences DataStore por delegado de Context; claves string/boolean tipadas, modelo propio y Flow.
+- `data/BaseLocal.kt`: entidad, DAO, base singleton, consultas Flow, filtro por estado y mapeos dominio/entidad.
+- `data/ServicioRemoto.kt`: DTO, interfaz Retrofit suspendida, OkHttp, mapeos y clasificación centralizada de errores.
+- `data/RepositorioLocalFirst.kt`: Room como fuente de verdad, coordinación de preferencias, transacciones locales, cola durable, exclusión mutua y reconciliación.
+- `data/SyncWorker.kt`: cadena única de trabajo, restricción de red y reintento con backoff exponencial.
+- `ui/Presentacion.kt`: eventos, validaciones y estados de listado, creación/edición y detalle.
+- `ui/InkAgenda.kt`: pantallas y componentes; recolecta flujos con collectAsStateWithLifecycle. No accede a DAO ni DTO.
+- `app/schemas/`: esquema Room exportado, versión 1. Se inicia aquí la persistencia; no se usa migración destructiva.
+- `server/`: servicio HTTP simulado persistente, contrato idempotente y pruebas.
+
+```mermaid
+flowchart LR
+  C[Compose: acción] --> V[ViewModel]
+  V --> R[Repositorio local-first]
+  R --> DB[(Room: datos y pendientes)]
+  DB -->|Flow de dominio| V
+  V -->|UiState / StateFlow| C
+  R --> P[(DataStore: preferencias)]
+  R --> W[WorkManager + Mutex]
+  W --> H[Retrofit / OkHttp]
+  H --> S[Servicio HTTP simulado]
+  S -->|DTO validado y mapeado| R
+  R -->|Transacción| DB
+```
+
+## Preferencias
+
+Opciones > Configuración permite cambiar:
+
+| Preferencia | Tipo | Predeterminado |
 | --- | --- | --- |
-| listado | ninguno | destino inicial |
-| crear | ninguno | formulario |
-| detalle/{id} | id: String | consulta al repositorio por identificador |
+| Tema | String: OSCURO / CLARO | OSCURO |
+| Mostrar completados | Boolean | true |
+| Orden | String: FECHA / TITULO / PRIORIDAD | FECHA |
 
-Solo se transporta el id, codificado con Uri.encode. Guardar, cancelar y volver usan popBackStack. Tras guardar se recarga el listado sin navegar a otra copia. Los componentes reutilizables reciben acciones, nunca NavController.
+Los valores se escriben con funciones suspendidas; los ViewModel ejecutan los cambios en viewModelScope. Un enum desconocido usa su valor predeterminado. Un IOException de lectura recuperable devuelve predeterminados; la corrupción de protobuf usa ReplaceFileCorruptionHandler. Los errores de escritura se comunican y no se presentan como guardados. DataStore no contiene recordatorios, listas grandes, tokens ni contraseñas.
 
-## Formulario
+## Operaciones sin conexión
 
-Título recortado de 4 a 80 caracteres, descripción de hasta 200, categoría dentro de las opciones y prioridad obligatoria. Los errores se comunican por texto, isError y semántica de error; no solo por color. Guardar permanece deshabilitado si es inválido, durante el envío y después del éxito. Los campos se bloquean durante el envío; cancelar sigue disponible y al eliminar el ViewModel se cancela la operación pendiente. Se conserva el borrador ante un error y durante cambios de configuración; no se promete restauración tras muerte del proceso.
+Crear y editar aplican primero el cambio en Room con identificador estable, revisión y token de operación UUID. El listado y el detalle se actualizan por Flow. La eliminación crea una lápida persistente: se oculta en las consultas de UI, pero permanece en la cola hasta confirmarse en el servidor. Las lápidas confirmadas se conservan para que una descarga antigua no resucite registros borrados.
 
-## Cómo comprobar los estados
+El formulario de edición conserva fecha, id y campos opcionales del registro original. Las reglas son título recortado de 4 a 80 caracteres, descripción de hasta 200, categoría definida y prioridad obligatoria. Se puede cambiar también el estado. La prioridad, el estado y las categorías no dependen de DTO.
 
-- Listado > Pruebas > Con datos / Carga sostenida / Vacío / Error.
-- Carga sostenida permanece hasta elegir otro escenario; la barra y el botón Crear siguen respondiendo.
-- Vacío ofrece crear el primer recordatorio. La simulación no borra el repositorio.
-- Error ofrece Reintentar, que vuelve a consultar el repositorio real.
-- En creación > Pruebas, activar Simular error al guardar y completar el formulario. Se conserva lo escrito tras el fallo. Desactivar el interruptor y guardar para comprobar el éxito.
-- Los recordatorios solo viven en memoria durante el proceso. Todavía no hay base de datos, nube, avisos activos ni geolocalización.
+## Sincronización y duplicados
 
-## Versiones
+- WorkManager conserva el trabajo pendiente y espera conectividad. Se programa al iniciar la app y tras cada mutación local.
+- Una cadena única APPEND_OR_REPLACE serializa trabajos. El Mutex del repositorio también serializa disparos manuales y del Worker.
+- PUT utiliza `/recordatorios/{id}` y `Idempotency-Key`, con token persistente por mutación. Un reintento reutiliza el token; el servicio tiene claves únicas para registros y operaciones.
+- El servicio confirma operación y respuesta en una transacción SQLite. Si la respuesta se pierde tras aceptar el cambio, el reintento devuelve el resultado anterior y no crea otra operación.
+- La confirmación local compara el token enviado con el actual. Una respuesta antigua no limpia una edición nueva. Se vuelve a consultar la cola para incluir cambios hechos durante el envío.
+- Los DTO de descarga se validan y mapean antes de una transacción Room. Los cambios locales pendientes y las lápidas no se sobrescriben.
+- Si falla la planificación después de guardar en Room, el guardado sigue siendo exitoso: se comunica que hace falta sincronizar manualmente. Así se evita recrear un registro por un error del planificador.
 
-versionCode 2, versionName 2.0; AGP 8.7.3; Gradle 8.9; Kotlin/Compose plugin 2.0.21; Compose UI 1.7.5; Material 3 1.3.1; Activity Compose 1.9.3; Navigation Compose 2.8.4; Lifecycle 2.8.7; Coroutines 1.9.0. compileSdk/targetSdk 35, minSdk 24, Java/Kotlin 17.
+El contrato es de un servicio de laboratorio con última escritura aceptada por id; no implementa resolución multiusuario por vectores de versión ni autenticación.
 
-## Verificación y evidencia
+## Errores controlados
 
-Compilación testDebugUnitTest + assembleDebug correcta. 21 pruebas: cero fallos y errores. Instalación y ejecución verificadas en Pixel_API34 (Android 14/API 34). Evidencias reales de listado, formulario, detalle, vacío, error con reintento y guardado con fallo/reintento.
+| Situación | Tratamiento |
+| --- | --- |
+| 2xx con DTO válido | Mapear y confirmar en Room; Flow actualiza la UI |
+| 400/otros 4xx | Solicitud rechazada; pendiente conservado; revisar datos/configuración |
+| 408, 429, 5xx | Fallo recuperable; backoff y reintento |
+| Timeout | Pendiente y misma clave de operación al reintentar |
+| Sin conexión / servicio inaccesible | Room sigue disponible; cola conservada |
+| DTO o JSON inválido | No incorporar respuesta; conservar local |
+| SQLite / escritura local fallida | No informar éxito; error recuperable sin borrar datos |
+| DataStore corrupto / enum desconocido | Predeterminados; Room permanece separado |
 
-Pendiente: captura de la estructura general en Android Studio. El control gráfico de esa ventana agota el tiempo de espera. El informe se mantiene como avance hasta incorporar esa captura auténtica.
+Opciones > Sincronizar ahora permite un intento manual. Cada tarjeta y el detalle muestran Pendiente, Reintentar o Sincronizado; la barra comunica el resultado general. Opciones también conserva los escenarios visuales de la Actividad 2 sin borrar Room.
 
-## Referencias técnicas
+## Servicio simulado
 
-- https://developer.android.com/topic/libraries/architecture/coroutines
-- https://developer.android.com/develop/ui/compose/state-hoisting
-- https://developer.android.com/develop/ui/compose/navigation
+Escucha solo en localhost. Guarda registros y claves de idempotencia en `.localdata/inkagenda.sqlite3`, conservados al reiniciar el servidor.
+
+```sh
+python3 server/demo_server.py --port 8765 --db .localdata/inkagenda.sqlite3 --control .localdata/control.json
+```
+
+Archivo de control opcional: `{"mode":"normal"}`, `{"mode":"http500"}`, `{"mode":"http400"}` o `{"mode":"timeout"}`. En modo timeout, la mutación se confirma antes de demorar la respuesta, para comprobar el reintento idempotente. Los archivos locales no se versionan.
+
+La configuración debug permite HTTP solo para 10.0.2.2, localhost y 127.0.0.1. Para otros destinos utiliza HTTPS. En un dispositivo físico puedes usar `adb reverse tcp:8765 tcp:8765` y BASE_URL `http://127.0.0.1:8765/`, recompilando. No se incluyen credenciales reales.
+
+## Verificación
+
+Se conservan las 21 pruebas de las actividades anteriores. La suite instrumentada comprueba Room/Flow, base en disco al reabrir, filtros y preferencias, recuperación de corrupción, errores HTTP/DTO, respuesta perdida, sincronizaciones concurrentes, edición durante envío y eliminación sin resurrección. Las cuatro pruebas HTTP del servidor verifican idempotencia, claves conflictivas, actualización/eliminación y solicitudes inválidas. El informe adjunto registra los resultados finales y las capturas reales.
+
+## Referencias
+
+- https://developer.android.com/topic/architecture/data-layer/offline-first
+- https://developer.android.com/training/data-storage/room
+- https://developer.android.com/codelabs/android-preferences-datastore
+- https://square.github.io/retrofit/
