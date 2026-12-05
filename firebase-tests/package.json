@@ -1,0 +1,11 @@
+{
+  "name": "inkagenda-cloud-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node cloud-check.mjs"
+  },
+  "dependencies": {
+    "firebase": "13.4.0"
+  }
+}
