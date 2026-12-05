@@ -1,0 +1,8 @@
+<resources>
+    <!-- Configuración pública del cliente Firebase. No contiene credenciales administrativas. -->
+    <string name="google_app_id" translatable="false">1:851063994846:android:63aba3752e69404554854f</string>
+    <string name="google_api_key" translatable="false">AIzaSyBavu_4cP8TWt_La35otb30C4Z0fc7iCQg</string>
+    <string name="gcm_defaultSenderId" translatable="false">851063994846</string>
+    <string name="project_id" translatable="false">inkagenda-113f8</string>
+    <string name="google_storage_bucket" translatable="false">inkagenda-113f8.firebasestorage.app</string>
+</resources>
