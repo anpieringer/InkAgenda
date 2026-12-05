@@ -40,6 +40,14 @@ interface RecordatorioDao {
 abstract class InkDatabase : RoomDatabase() {
     abstract fun recordatorios(): RecordatorioDao
     companion object {
+        private val cuentas = mutableMapOf<String, InkDatabase>()
+        @Synchronized fun paraCuenta(context: Context, uid: String): InkDatabase {
+            require(uid.isNotBlank())
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(uid.toByteArray()).joinToString("") { "%02x".format(it) }
+            return cuentas.getOrPut(hash) {
+                Room.databaseBuilder(context.applicationContext, InkDatabase::class.java, "inkagenda-$hash.db").build()
+            }
+        }
         @Volatile private var instancia: InkDatabase? = null
         fun obtener(context: Context): InkDatabase = instancia ?: synchronized(this) {
             instancia ?: Room.databaseBuilder(context.applicationContext, InkDatabase::class.java, "inkagenda.db").build().also { instancia = it }
