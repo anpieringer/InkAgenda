@@ -41,8 +41,7 @@ object Rutas {
     fun detalle(id: String) = "detalle/${Uri.encode(id)}"
 }
 @Composable
-fun InkAgenda() {
-    val repo = (LocalContext.current.applicationContext as InkAgendaApplication).repository
+fun AgendaAutenticada(repo: cl.inkagenda.data.RecordatorioRepository) {
     val listado: ListadoViewModel = viewModel(factory = fabrica { ListadoViewModel(repo) })
     val preferencias by listado.preferencias.collectAsStateWithLifecycle()
     val sync by listado.estadoSincronizacion.collectAsStateWithLifecycle()
