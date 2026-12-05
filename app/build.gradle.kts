@@ -11,6 +11,10 @@ val localConfig = Properties().apply {
 }
 val remoteUrl = localConfig.getProperty("BASE_URL", "http://10.0.2.2:8765/")
 require(remoteUrl.endsWith("/")) { "BASE_URL debe terminar con /" }
+val firma = Properties().apply {
+    val ruta = System.getenv("INKAGENDA_SIGNING_PROPERTIES")
+    if (ruta != null) file(ruta).inputStream().use { load(it) }
+}
 android {
     namespace = "cl.inkagenda"
     compileSdk = 35
@@ -18,10 +22,24 @@ android {
         applicationId = "cl.inkagenda"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "4.0-rc1"
         buildConfigField("String", "BASE_URL", "\"${remoteUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (firma.isNotEmpty()) create("entrega") {
+            storeFile = file(firma.getProperty("storeFile"))
+            storePassword = firma.getProperty("storePassword")
+            keyAlias = firma.getProperty("keyAlias")
+            keyPassword = firma.getProperty("keyPassword")
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (firma.isNotEmpty()) signingConfig = signingConfigs.getByName("entrega")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -32,6 +50,10 @@ android {
 }
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
