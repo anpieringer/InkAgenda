@@ -1,125 +1,54 @@
-# InkAgenda 3.0 — Programación Mobile, Actividad 3
+# InkAgenda · Actividad 4
 
-Angelo Pieringer. Recordatorios para tatuadores. Mismo proyecto y repositorio, independiente de PowerDrive.
+Aplicación Android para organizar recordatorios de un estudio de tatuajes. Versión candidata **4.0-rc1**, `versionCode=4`, variante `release`, paquete `cl.inkagenda`. Evoluciona el mismo proyecto de las actividades 1–3.
 
-https://github.com/anpieringer/InkAgenda
+## Arquitectura
 
-## Ejecutar la app
+Compose → ViewModel/StateFlow → RecordatorioRepository → Room por cuenta → cola de sincronización → Firebase Authentication + Cloud Firestore. Compose observa exclusivamente flujos derivados de Room. Las operaciones Firebase están en la capa `data`; no se llama al SDK desde Composables.
 
-1. Abrir esta carpeta en Android Studio. Usar JDK 17 para Gradle, SDK Platform 35 y un emulador API 24 o superior.
-2. Opcionalmente copiar `local.config.example.properties` a `local.config.properties` para configurar BASE_URL. La URL debe terminar en `/`. No contiene credenciales.
-3. En el Mac/host, iniciar el servicio simulado: `python3 server/demo_server.py`. Python 3 y biblioteca estándar son suficientes; no requiere paquetes adicionales.
-4. Ejecutar `app` desde Android Studio. El emulador accede al servicio del host mediante `http://10.0.2.2:8765/`.
-5. También funciona sin iniciar el servicio: los registros quedan guardados en Room y pendientes de sincronizar.
+`SesionFirebase` representa la identidad, carga y errores de acceso. Cada sesión tiene su propio ViewModelStore y NavHost; al cerrar sesión se descartan. El repositorio anterior comprueba su vigencia y el UID antes de escribir o sincronizar. Una base Room distinta por SHA-256 del UID impide reutilizar filas de otra cuenta. La base antigua `inkagenda.db` de Actividad 3 no se atribuye automáticamente a ninguna persona.
 
-Desde terminal macOS/Linux:
+La caché local de cada cuenta permanece en el almacenamiento privado de Android para recuperar sus cambios pendientes al volver a entrar. No está cifrada a nivel de aplicación: la protección local es el sandbox del sistema y `allowBackup=false`. No se promete protección frente a un dispositivo rooteado. DataStore sólo conserva tema, orden y filtro de completados. La contraseña vive únicamente en memoria del formulario, se borra al enviar, y nunca se guarda con rememberSaveable. El SDK administra su propia sesión; no se copian tokens a preferencias propias. Una sesión inválida se cierra al comprobarla al volver a primer plano; una falla de red permite continuar offline.
 
-```sh
-JAVA_HOME=/ruta/al/jdk17 ANDROID_HOME=/ruta/al/sdk sh gradlew testDebugUnitTest assembleDebug
-JAVA_HOME=/ruta/al/jdk17 ANDROID_HOME=/ruta/al/sdk sh gradlew connectedDebugAndroidTest
-python3 server/test_server.py
-```
+## Firebase real
 
-El APK debug está en `app/build/outputs/apk/debug/app-debug.apk`. Si usas `./gradlew`, ejecuta primero `chmod +x gradlew`. No se incluyen cachés, local.properties, configuración local ni datos de prueba privados en el ZIP.
+Proyecto `inkagenda-113f8`, plan Spark, Firestore Standard `(default)` en `southamerica-west1` (Santiago). Proveedor correo/contraseña habilitado. Sin Analytics, Gemini ni servicios de pago habilitados por esta entrega.
 
-## Evolución
+La configuración pública del cliente está en `app/src/main/res/values/firebase.xml`, equivalente a los recursos que genera el plugin Google Services. Los identificadores se obtuvieron de la consola del proyecto. No incluye claves de servicio ni privilegios administrativos. El cliente web «InkAgenda validación» se usa para pruebas independientes de las reglas.
 
-La Actividad 1 conserva el modelo y las validaciones. La Actividad 2 añadió listado, formulario, detalle y ViewModel/UiState/StateFlow. La Actividad 3 incorpora Room, DataStore, edición, eliminación, Retrofit/OkHttp, sincronización y WorkManager. La implementación en memoria se conserva solo para las pruebas de regresión; la aplicación utiliza RepositorioLocalFirst.
+Ruta de datos: `users/{uid}/reminders/{id}`. UUID estable, operación local UUID y confirmación compare-and-set. Room confirma sólo después del ACK de Firestore. Alta y edición hacen `set` sobre el mismo documento. Las bajas replican `eliminado=true`; las lápidas permiten retirar el registro en otro dispositivo sin perder una baja pendiente.
 
-No había almacenamiento permanente en la versión 2, por lo que sus registros temporales no pueden recuperarse después de finalizar aquel proceso. La base Room comienza vacía o incorpora los datos válidos del servicio simulado. Desde la versión 3 los registros sí persisten entre sesiones.
+WorkManager usa conectividad, reintento exponencial y una cadena por UID. Al entrar se recupera la cola y al guardar se programa otra sincronización. El botón Sincronizar permite refrescar datos de otro dispositivo. La política ante ediciones concurrentes entre dispositivos es **última escritura aceptada por Firestore**; no se implementa fusión de campos. Una modificación local pendiente tiene prioridad al descargar. La caché del SDK Firestore es sólo de memoria: la cola durable y la UI dependen de Room.
 
-## Organización de datos
+`firestore.rules` permite leer/escribir exclusivamente bajo el UID autenticado, valida los campos básicos y deniega cualquier otra ruta. Las bajas físicas del cliente se rechazan. Las mismas reglas se publicaron en la consola. Para desplegarlas nuevamente con la CLI oficial autenticada: `firebase deploy --only firestore:rules --project inkagenda-113f8`.
 
-- `model/Recordatorio.kt`, `model/Preferencias.kt`: modelos propios, fecha y estado de sincronización.
-- `data/PreferenciasStore.kt`: única instancia de Preferences DataStore por delegado de Context; claves string/boolean tipadas, modelo propio y Flow.
-- `data/BaseLocal.kt`: entidad, DAO, base singleton, consultas Flow, filtro por estado y mapeos dominio/entidad.
-- `data/ServicioRemoto.kt`: DTO, interfaz Retrofit suspendida, OkHttp, mapeos y clasificación centralizada de errores.
-- `data/RepositorioLocalFirst.kt`: Room como fuente de verdad, coordinación de preferencias, transacciones locales, cola durable, exclusión mutua y reconciliación.
-- `data/SyncWorker.kt`: cadena única de trabajo, restricción de red y reintento con backoff exponencial.
-- `ui/Presentacion.kt`: eventos, validaciones y estados de listado, creación/edición y detalle.
-- `ui/InkAgenda.kt`: pantallas y componentes; recolecta flujos con collectAsStateWithLifecycle. No accede a DAO ni DTO.
-- `app/schemas/`: esquema Room exportado, versión 1. Se inicia aquí la persistencia; no se usa migración destructiva.
-- `server/`: servicio HTTP simulado persistente, contrato idempotente y pruebas.
+El servidor HTTP y las clases Retrofit de Actividad 3 se conservan para sus pruebas de regresión; la aplicación de Actividad 4 sincroniza con Firestore. Debug permite HTTP sólo en los hosts locales declarados en su manifest para MockWebServer. Release usa la política HTTPS predeterminada y no contiene esa excepción. No hacen falta flavors: hay un único backend cloud y pruebas separadas por variante/runner.
 
-```mermaid
-flowchart LR
-  C[Compose: acción] --> V[ViewModel]
-  V --> R[Repositorio local-first]
-  R --> DB[(Room: datos y pendientes)]
-  DB -->|Flow de dominio| V
-  V -->|UiState / StateFlow| C
-  R --> P[(DataStore: preferencias)]
-  R --> W[WorkManager + Mutex]
-  W --> H[Retrofit / OkHttp]
-  H --> S[Servicio HTTP simulado]
-  S -->|DTO validado y mapeado| R
-  R -->|Transacción| DB
-```
+## Compilación y firma
 
-## Preferencias
+Requisitos: JDK 17, SDK Android 35, acceso a repositorios Maven. Configurar `sdk.dir` en `local.properties` (archivo local excluido). Ejecutar `sh gradlew testDebugUnitTest assembleDebug` o `sh gradlew connectedDebugAndroidTest` con un emulador.
 
-Opciones > Configuración permite cambiar:
-
-| Preferencia | Tipo | Predeterminado |
-| --- | --- | --- |
-| Tema | String: OSCURO / CLARO | OSCURO |
-| Mostrar completados | Boolean | true |
-| Orden | String: FECHA / TITULO / PRIORIDAD | FECHA |
-
-Los valores se escriben con funciones suspendidas; los ViewModel ejecutan los cambios en viewModelScope. Un enum desconocido usa su valor predeterminado. Un IOException de lectura recuperable devuelve predeterminados; la corrupción de protobuf usa ReplaceFileCorruptionHandler. Los errores de escritura se comunican y no se presentan como guardados. DataStore no contiene recordatorios, listas grandes, tokens ni contraseñas.
-
-## Operaciones sin conexión
-
-Crear y editar aplican primero el cambio en Room con identificador estable, revisión y token de operación UUID. El listado y el detalle se actualizan por Flow. La eliminación crea una lápida persistente: se oculta en las consultas de UI, pero permanece en la cola hasta confirmarse en el servidor. Las lápidas confirmadas se conservan para que una descarga antigua no resucite registros borrados.
-
-El formulario de edición conserva fecha, id y campos opcionales del registro original. Las reglas son título recortado de 4 a 80 caracteres, descripción de hasta 200, categoría definida y prioridad obligatoria. Se puede cambiar también el estado. La prioridad, el estado y las categorías no dependen de DTO.
-
-## Sincronización y duplicados
-
-- WorkManager conserva el trabajo pendiente y espera conectividad. Se programa al iniciar la app y tras cada mutación local.
-- Una cadena única APPEND_OR_REPLACE serializa trabajos. El Mutex del repositorio también serializa disparos manuales y del Worker.
-- PUT utiliza `/recordatorios/{id}` y `Idempotency-Key`, con token persistente por mutación. Un reintento reutiliza el token; el servicio tiene claves únicas para registros y operaciones.
-- El servicio confirma operación y respuesta en una transacción SQLite. Si la respuesta se pierde tras aceptar el cambio, el reintento devuelve el resultado anterior y no crea otra operación.
-- La confirmación local compara el token enviado con el actual. Una respuesta antigua no limpia una edición nueva. Se vuelve a consultar la cola para incluir cambios hechos durante el envío.
-- Los DTO de descarga se validan y mapean antes de una transacción Room. Los cambios locales pendientes y las lápidas no se sobrescriben.
-- Si falla la planificación después de guardar en Room, el guardado sigue siendo exitoso: se comunica que hace falta sincronizar manualmente. Así se evita recrear un registro por un error del planificador.
-
-El contrato es de un servicio de laboratorio con última escritura aceptada por id; no implementa resolución multiusuario por vectores de versión ni autenticación.
-
-## Errores controlados
-
-| Situación | Tratamiento |
-| --- | --- |
-| 2xx con DTO válido | Mapear y confirmar en Room; Flow actualiza la UI |
-| 400/otros 4xx | Solicitud rechazada; pendiente conservado; revisar datos/configuración |
-| 408, 429, 5xx | Fallo recuperable; backoff y reintento |
-| Timeout | Pendiente y misma clave de operación al reintentar |
-| Sin conexión / servicio inaccesible | Room sigue disponible; cola conservada |
-| DTO o JSON inválido | No incorporar respuesta; conservar local |
-| SQLite / escritura local fallida | No informar éxito; error recuperable sin borrar datos |
-| DataStore corrupto / enum desconocido | Predeterminados; Room permanece separado |
-
-Opciones > Sincronizar ahora permite un intento manual. Cada tarjeta y el detalle muestran Pendiente, Reintentar o Sincronizado; la barra comunica el resultado general. Opciones también conserva los escenarios visuales de la Actividad 2 sin borrar Room.
-
-## Servicio simulado
-
-Escucha solo en localhost. Guarda registros y claves de idempotencia en `.localdata/inkagenda.sqlite3`, conservados al reiniciar el servidor.
+Para release, definir `INKAGENDA_SIGNING_PROPERTIES` con la ruta absoluta de un archivo **privado y externo al repositorio**, con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`. Luego:
 
 ```sh
-python3 server/demo_server.py --port 8765 --db .localdata/inkagenda.sqlite3 --control .localdata/control.json
+sh gradlew assembleRelease bundleRelease
 ```
 
-Archivo de control opcional: `{"mode":"normal"}`, `{"mode":"http500"}`, `{"mode":"http400"}` o `{"mode":"timeout"}`. En modo timeout, la mutación se confirma antes de demorar la respuesta, para comprobar el reintento idempotente. Los archivos locales no se versionan.
+Sin esa variable, Gradle genera release sin firma; no es el artefacto entregado. La entrega se compiló con firma RSA 3072. El almacén y sus credenciales no forman parte del ZIP ni del repositorio. Respaldarlos de forma segura para conservar la capacidad de actualizar la app.
 
-La configuración debug permite HTTP solo para 10.0.2.2, localhost y 127.0.0.1. Para otros destinos utiliza HTTPS. En un dispositivo físico puedes usar `adb reverse tcp:8765 tcp:8765` y BASE_URL `http://127.0.0.1:8765/`, recompilando. No se incluyen credenciales reales.
+Salidas: `app/build/outputs/apk/release/app-release.apk` y `app/build/outputs/bundle/release/app-release.aab`. El APK debe instalarse con su firma de release. Una instalación debug anterior usa otra firma y debe retirarse antes; esto elimina su caché local. No hace falta hacerlo al actualizar otra release firmada con la misma clave.
 
-## Verificación
+## Pruebas reproducibles
 
-Se conservan las 21 pruebas de las actividades anteriores. La suite instrumentada comprueba Room/Flow, base en disco al reabrir, filtros y preferencias, recuperación de corrupción, errores HTTP/DTO, respuesta perdida, sincronizaciones concurrentes, edición durante envío y eliminación sin resurrección. Las cuatro pruebas HTTP del servidor verifican idempotencia, claves conflictivas, actualización/eliminación y solicitudes inválidas. El informe adjunto registra los resultados finales y las capturas reales.
+Las pruebas unitarias cubren modelos y ViewModels. `PersistenciaSyncTest` mantiene la regresión Room/DataStore/cola/errores de Actividad 3 (15 casos). `FirebaseCloudTest` verifica la integración Android real: alta, recuperación en otra base Room vacía, edición/alta offline, reapertura de la base, reconexión, repetición sin duplicados, baja replicada e invalidación del repositorio anterior. Se omite sin credenciales explícitas en el runner. Pasar `cloudEmail` y `cloudPassword` como argumentos de instrumentación desde un archivo privado o un gestor de secretos, sin publicarlos en logs.
 
-## Referencias
+En `firebase-tests`, ejecutar `npm install` y `INKAGENDA_TEST_ACCOUNTS=/ruta/privada/cuentas.json npm test`. El archivo debe contener un array con dos objetos `{email,password,uid?}` de **cuentas de ensayo**. Si no tienen UID se registran; nunca usar datos reales. El script comprueba lectura/escritura propia, lectura/escritura/consulta cruzada denegadas y acceso sin sesión denegado. Usa datos ficticios y deja una lápida de ensayo. `INKAGENDA_TEST_OUTPUT` permite elegir el JSON de resultados. No subir ese archivo de credenciales.
 
-- https://developer.android.com/topic/architecture/data-layer/offline-first
-- https://developer.android.com/training/data-storage/room
-- https://developer.android.com/codelabs/android-preferences-datastore
-- https://square.github.io/retrofit/
+El informe y las evidencias de la entrega registran las pruebas del APK release instalado de forma independiente, sus hashes y la correspondencia con el código. No se considera la variante debug como sustituto de esa validación.
+
+## Referencias oficiales
+
+- [Configuración Android](https://firebase.google.com/docs/android/setup)
+- [Autenticación con contraseña](https://firebase.google.com/docs/auth/android/password-auth)
+- [Reglas y autenticación](https://firebase.google.com/docs/rules/rules-and-auth)
+- [Persistencia offline de Firestore](https://firebase.google.com/docs/firestore/manage-data/enable-offline)

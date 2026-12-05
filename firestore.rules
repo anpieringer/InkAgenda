@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/reminders/{reminderId} {
+      function propietario() { return request.auth != null && request.auth.uid == uid; }
+      function valido() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['id','titulo','categoria','prioridad','estado','fecha','eliminado','operacion','actualizadoEn'])
+          && d.keys().hasOnly(['id','titulo','descripcion','categoria','prioridad','estado','fecha','cliente','hora','lugar','latitud','longitud','aviso','eliminado','operacion','actualizadoEn'])
+          && d.id == reminderId && d.id is string && d.id.size() > 0 && d.id.size() <= 128
+          && d.titulo is string && d.titulo.size() >= 4 && d.titulo.size() <= 80
+          && (d.get('descripcion', null) == null || (d.descripcion is string && d.descripcion.size() <= 200))
+          && d.categoria in ['diseno','sesion','cuidados','insumos']
+          && d.prioridad in ['ALTA','MEDIA','BAJA']
+          && d.estado in ['PENDIENTE','EN_PROCESO','COMPLETADO']
+          && d.fecha is int && d.fecha >= 0 && d.eliminado is bool
+          && d.operacion is string && d.operacion.size() > 0 && d.operacion.size() <= 128
+          && d.actualizadoEn == request.time;
+      }
+      allow read: if propietario();
+      allow create, update: if propietario() && valido();
+      allow delete: if false; // Las bajas usan una lápida validada, recuperable entre dispositivos.
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

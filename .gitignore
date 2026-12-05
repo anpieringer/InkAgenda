@@ -10,3 +10,14 @@ server/*.sqlite3*
 server/__pycache__/
 
 .localdata/
+
+*.jks
+*.keystore
+*.p12
+signing*.properties
+node_modules/
+.firebase/
+*-debug.log
+
+**/cloud-results.json
+**/test-accounts.json
